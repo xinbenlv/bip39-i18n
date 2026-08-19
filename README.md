@@ -62,3 +62,7 @@ Point the CNAME directly to `xinbenlv.github.io`, without the repository name.
 - Persistent warning language remains visible in the demo.
 
 Mnemonic generation and conversion use [`@scure/bip39`](https://github.com/paulmillr/scure-bip39), an audited implementation. Its maintainers discourage non-English wordlists for real applications. That library quality does **not** make this website safe for secrets.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

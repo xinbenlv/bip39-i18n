@@ -1,7 +1,13 @@
 {
-  "name": "mnemonic-in-my-mothers-tongue",
+  "name": "bip39-i18n",
   "private": true,
   "version": "0.1.0",
+  "license": "Apache-2.0",
+  "homepage": "https://bip39-i18n.apps.zzn.im",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xinbenlv/bip39-i18n.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

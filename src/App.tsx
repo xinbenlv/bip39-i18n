@@ -11,7 +11,7 @@ import {
 } from './mnemonic'
 
 const languageOrder: LanguageCode[] = ['zh-Hans', 'es', 'fr', 'it', 'ja', 'ko', 'en']
-const githubUrl = 'https://github.com/xinbenlv/mnemonic-in-my-mothers-tongue'
+const githubUrl = 'https://github.com/xinbenlv/bip39-i18n'
 
 function orderedPhrases(set: PhraseSet, preferred: LanguageCode): LanguagePhrase[] {
   const phrases = [set.english, ...set.localized]
