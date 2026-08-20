@@ -21,10 +21,12 @@ The localized phrases are not word-for-word translations. Each phrase represents
 
 ## Interface behavior
 
-- Browser locale chooses the initial language; unsupported locales fall back to Simplified Chinese.
+- Browser locale chooses the initial language; unsupported locales fall back to Simplified Chinese. Until the reader manually chooses a language, the interface advances to the next locale every five seconds and keeps the active tab visible.
+- Manual language selection by pointer or keyboard stops automatic locale cycling for the rest of the page session; an open consent modal pauses the timer.
 - Selecting a language tab localizes the entire interface, not only the mnemonic phrase.
 - English remains available as the reference backup.
 - Hovering or focusing any non-English word reveals its zero-based BIP39 index and the English word at that same index.
+- Every non-English continuous-reading view includes the matching full English phrase directly below it; the English tab does not repeat itself.
 
 ## Run locally
 
@@ -55,9 +57,9 @@ Point the CNAME directly to `xinbenlv.github.io`, without the repository name.
 
 ## Safety design
 
-- The full demo renders first but remains inert; after roughly five seconds the warning modal fades in and blurs the page.
-- The acknowledgement checkbox is mandatory before the demo becomes interactive.
-- Accepting the warning removes the blur and unlocks the already-rendered demo.
+- The full demo renders without an automatic modal, so readers can browse the specimen and switch languages immediately.
+- The first protected action—regenerating, changing the phrase length, or copying a phrase—opens the warning modal and pauses that action.
+- The acknowledgement checkbox is mandatory; accepting the warning removes the blur, completes the requested action, and unlocks later protected actions for the page session.
 - Consent resets on every refresh.
 - Persistent warning language remains visible in the demo.
 

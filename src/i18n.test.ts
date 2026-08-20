@@ -26,4 +26,23 @@ describe('locale resolution', () => {
       true,
     )
   })
+
+  it('localizes the seedphrase hero message in every supported locale', () => {
+    expect(
+      Object.fromEntries(
+        Object.entries(translations).map(([locale, copy]) => [
+          locale,
+          `${copy.heroLead} ${copy.heroAccent}`,
+        ]),
+      ),
+    ).toEqual({
+      'zh-Hans': '用你的母语， 读懂助记词',
+      es: 'Tu frase semilla, en tus lenguas',
+      fr: 'Votre phrase de récupération, dans vos langues',
+      it: 'La tua frase seed, nelle tue lingue',
+      ja: 'あなたの母語で読む シードフレーズ',
+      ko: '모국어로 읽는 시드 문구',
+      en: 'Seedphrase in your tongues',
+    })
+  })
 })

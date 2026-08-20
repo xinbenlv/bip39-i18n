@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { resolveBrowserLanguage, translations, type UiCopy } from './i18n'
+import { orderedLanguageCodes, useLanguageCycle } from './languageCycle'
 import {
   annotatePhrase,
   createPhraseSet,
@@ -10,12 +11,12 @@ import {
   type WordCount,
 } from './mnemonic'
 
-const languageOrder: LanguageCode[] = ['zh-Hans', 'es', 'fr', 'it', 'ja', 'ko', 'en']
 const githubUrl = 'https://github.com/xinbenlv/bip39-i18n'
+type ProtectedAction = () => void | Promise<void>
 
 function orderedPhrases(set: PhraseSet, preferred: LanguageCode): LanguagePhrase[] {
   const phrases = [set.english, ...set.localized]
-  const order = [preferred, ...languageOrder.filter((code) => code !== preferred)]
+  const order = orderedLanguageCodes(preferred)
   return order.map((code) => phrases.find((phrase) => phrase.code === code)!)
 }
 
@@ -66,7 +67,7 @@ function ConsentGate({ onAccept, ui }: { onAccept: () => void; ui: UiCopy }) {
   }, [])
 
   return (
-    <main className="consent-gate">
+    <main className="consent-gate" data-testid="consent-gate">
       <div className="hazard-stripes" aria-hidden="true" />
       <section
         aria-describedby="warning-detail"
@@ -110,7 +111,13 @@ function ConsentGate({ onAccept, ui }: { onAccept: () => void; ui: UiCopy }) {
             </span>
           </label>
 
-          <button className="enter-button" disabled={!agreed} onClick={onAccept} type="button">
+          <button
+            className="enter-button"
+            data-testid="consent-accept"
+            disabled={!agreed}
+            onClick={onAccept}
+            type="button"
+          >
             <span>{ui.warning.enter}</span>
             <span aria-hidden="true">↗</span>
           </button>
@@ -186,6 +193,7 @@ function CopyButton({
     <button
       aria-label={`${ui.copyDemo}: ${language}`}
       className="copy-button"
+      data-testid="copy-button"
       onClick={() => onCopy(phrase, language)}
       type="button"
     >
@@ -229,7 +237,17 @@ function PhrasePanel({
       <WordGrid englishPhrase={englishPhrase} phrase={phrase} ui={ui} />
       <div className="phrase-reading">
         <span>{ui.readingView}</span>
-        <p lang={phrase.code}>{splitMnemonic(phrase.phrase).join(' ')}</p>
+        <div className="phrase-reading-lines">
+          <p data-testid="continuous-reading" lang={phrase.code}>
+            {splitMnemonic(phrase.phrase).join(' ')}
+          </p>
+          {!isReference && (
+            <div className="english-reading-reference" data-testid="english-reading-reference">
+              <span>{ui.englishReference}</span>
+              <p lang="en">{splitMnemonic(englishPhrase).join(' ')}</p>
+            </div>
+          )}
+        </div>
       </div>
       <footer className="active-phrase-footer">
         <p>
@@ -250,18 +268,24 @@ function PhrasePanel({
 }
 
 function DemoApp({
+  isLanguageCycling,
   preferredLanguage,
+  requestConsent,
   selectedLanguage,
-  setSelectedLanguage,
+  selectLanguage,
 }: {
+  isLanguageCycling: boolean
   preferredLanguage: LanguageCode
+  requestConsent: (action: ProtectedAction) => void
   selectedLanguage: LanguageCode
-  setSelectedLanguage: (language: LanguageCode) => void
+  selectLanguage: (language: LanguageCode) => void
 }) {
   const [wordCount, setWordCount] = useState<WordCount>(12)
   const [phraseSet, setPhraseSet] = useState(() => createPhraseSet(12))
   const [copiedLanguage, setCopiedLanguage] = useState<string | null>(null)
   const copyTimer = useRef<number | undefined>(undefined)
+  const previousLanguage = useRef(selectedLanguage)
+  const tabListRef = useRef<HTMLDivElement>(null)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
   const ui = translations[selectedLanguage]
 
@@ -279,14 +303,30 @@ function DemoApp({
     [],
   )
 
+  useEffect(() => {
+    const languageChanged = previousLanguage.current !== selectedLanguage
+    previousLanguage.current = selectedLanguage
+    if (!languageChanged || !isLanguageCycling) return
+
+    const activeTab = tabRefs.current[selectedIndex]
+    const tabList = tabListRef.current
+    if (!activeTab || !tabList) return
+    tabList.scrollTo({
+      behavior: 'smooth',
+      left: activeTab.offsetLeft - (tabList.clientWidth - activeTab.offsetWidth) / 2,
+    })
+  }, [isLanguageCycling, selectedIndex, selectedLanguage])
+
   const regenerate = (count = wordCount) => {
     setPhraseSet(createPhraseSet(count))
     setCopiedLanguage(null)
   }
 
   const selectWordCount = (count: WordCount) => {
-    setWordCount(count)
-    regenerate(count)
+    requestConsent(() => {
+      setWordCount(count)
+      regenerate(count)
+    })
   }
 
   const moveLanguageTab = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -301,19 +341,21 @@ function DemoApp({
 
     if (nextIndex === null) return
     event.preventDefault()
-    setSelectedLanguage(languagePhrases[nextIndex].code)
+    selectLanguage(languagePhrases[nextIndex].code)
     tabRefs.current[nextIndex]?.focus()
   }
 
-  const copyPhrase = async (phrase: string, language: string) => {
-    try {
-      await navigator.clipboard.writeText(phrase)
-      setCopiedLanguage(language)
-      window.clearTimeout(copyTimer.current)
-      copyTimer.current = window.setTimeout(() => setCopiedLanguage(null), 1800)
-    } catch {
-      setCopiedLanguage(null)
-    }
+  const copyPhrase = (phrase: string, language: string) => {
+    requestConsent(async () => {
+      try {
+        await navigator.clipboard.writeText(phrase)
+        setCopiedLanguage(language)
+        window.clearTimeout(copyTimer.current)
+        copyTimer.current = window.setTimeout(() => setCopiedLanguage(null), 1800)
+      } catch {
+        setCopiedLanguage(null)
+      }
+    })
   }
 
   return (
@@ -385,7 +427,12 @@ function DemoApp({
           <strong>#{phraseSet.specimenId}</strong>
         </div>
 
-        <button className="regenerate-button" onClick={() => regenerate()} type="button">
+        <button
+          className="regenerate-button"
+          data-testid="regenerate-button"
+          onClick={() => requestConsent(() => regenerate())}
+          type="button"
+        >
           <span className="regenerate-icon" aria-hidden="true">↻</span>
           {ui.generate}
         </button>
@@ -403,7 +450,13 @@ function DemoApp({
           </div>
         </div>
 
-        <div className="language-tabs" role="tablist" aria-label={ui.chooseLanguage}>
+        <div
+          aria-label={ui.chooseLanguage}
+          className="language-tabs"
+          data-testid="language-tabs"
+          ref={tabListRef}
+          role="tablist"
+        >
           {languagePhrases.map((phrase, index) => {
             const isSelected = phrase.code === selectedPhrase.code
             return (
@@ -413,7 +466,7 @@ function DemoApp({
                 className={isSelected ? 'is-active' : ''}
                 id={`language-tab-${phrase.code}`}
                 key={phrase.code}
-                onClick={() => setSelectedLanguage(phrase.code)}
+                onClick={() => selectLanguage(phrase.code)}
                 onKeyDown={(event) => moveLanguageTab(event, index)}
                 ref={(element) => {
                   tabRefs.current[index] = element
@@ -482,9 +535,13 @@ function DemoApp({
 
 export default function App() {
   const [preferredLanguage] = useState<LanguageCode>(() => resolveBrowserLanguage())
-  const [selectedLanguage, setSelectedLanguage] = useState<LanguageCode>(preferredLanguage)
   const [consented, setConsented] = useState(false)
   const [showConsentGate, setShowConsentGate] = useState(false)
+  const { isCycling, selectedLanguage, selectLanguage } = useLanguageCycle(
+    preferredLanguage,
+    showConsentGate,
+  )
+  const pendingActionRef = useRef<ProtectedAction | null>(null)
   const pageStageRef = useRef<HTMLDivElement>(null)
   const ui = translations[selectedLanguage]
 
@@ -495,31 +552,45 @@ export default function App() {
 
   useEffect(() => {
     const pageStage = pageStageRef.current
-    if (consented) pageStage?.removeAttribute('inert')
-    else pageStage?.setAttribute('inert', '')
+    if (showConsentGate) pageStage?.setAttribute('inert', '')
+    else pageStage?.removeAttribute('inert')
+  }, [showConsentGate])
+
+  const requestConsent = useCallback((action: ProtectedAction) => {
+    if (consented) {
+      void action()
+      return
+    }
+
+    pendingActionRef.current = action
+    setShowConsentGate(true)
   }, [consented])
 
-  useEffect(() => {
-    if (consented) return
-    const gateTimer = window.setTimeout(() => setShowConsentGate(true), 5000)
-    return () => window.clearTimeout(gateTimer)
-  }, [consented])
+  const acceptConsent = useCallback(() => {
+    const pendingAction = pendingActionRef.current
+    pendingActionRef.current = null
+    setConsented(true)
+    setShowConsentGate(false)
+    void pendingAction?.()
+  }, [])
 
   return (
     <>
       <div
-        aria-hidden={!consented && showConsentGate}
-        className={`page-stage ${!consented && showConsentGate ? 'is-obscured' : ''}`}
+        aria-hidden={showConsentGate}
+        className={`page-stage ${showConsentGate ? 'is-obscured' : ''}`}
         ref={pageStageRef}
       >
         <DemoApp
+          isLanguageCycling={isCycling}
           preferredLanguage={preferredLanguage}
+          requestConsent={requestConsent}
+          selectLanguage={selectLanguage}
           selectedLanguage={selectedLanguage}
-          setSelectedLanguage={setSelectedLanguage}
         />
       </div>
-      {!consented && showConsentGate && (
-        <ConsentGate onAccept={() => setConsented(true)} ui={ui} />
+      {showConsentGate && (
+        <ConsentGate onAccept={acceptConsent} ui={ui} />
       )}
     </>
   )
